@@ -4,6 +4,28 @@ A local tool that counts tokens with a model's own tokenizer, estimates what a t
 
 Costs shown here are **estimates**. They are not invoices, and a local token count is not the usage number a provider reports after a call.
 
+## What this project does now
+
+A local prompt analyzer and token optimizer, with a web page and a VS Code extension.
+
+- **Analysis**: live token count, cost estimate, rule-based quality score (0-100, eight weighted parts), clarity checks, filler and repeated text with suggested replacements, possible contradictions, vague phrases, context hints, structure labels, and prompt-injection checks.
+- **Optimization**: four modes (Light, Balanced, Aggressive, Quality-First), a rule-based rewrite, and an optional LLM rewrite through Gemini or any OpenAI-compatible provider. It shows tokens before and after, reduction %, and quality before and after. Protected items (code, SQL, JSON, URLs, IDs, numbers, rules) are checked. A rewrite is rejected if it drops a protected item or is not shorter.
+- **Testing**: synthetic test inputs in 12 categories, a dry run of the original and optimized prompt with the same model, temperature, and wrapper, rule-based response checks, provider-reported usage, latency, estimated cost, and a counts-only metrics monitor.
+- **VS Code extension**: Analyze Selection and Enhance Selection in the editor right-click menu.
+- **Privacy**: the prompt stays on this machine unless you use the LLM rewrite or the dry run. The API key stays in `.env` on the server.
+
+Quality scores and dry-run checks come from fixed rules, not human review. Costs and savings are estimates, not actual provider bills.
+
+## Results (measured)
+
+- Unit tests: 91 passed (`python -m pytest`).
+- Optimizer eval: 10/10 passed. Savings range from 8.3% (JSON) to 38.8% (boilerplate + code).
+- Rule-based compressor on the 8 test prompts: 525 to 418 tokens, 107 tokens saved (20.4%). All 8 prompts got shorter. 0 protected items lost.
+- Rule-based compressor on 24 generated synthetic prompts: 4509 to 4375 tokens (3.0% total saved). 12 of 24 prompts got shorter.
+- LLM rewrite with Gemini (`gemini-3.5-flash-lite`) works when `GEMINI_API_KEY` is set in `.env`.
+
+These numbers come from local tokenizers and are estimates, not provider invoices.
+
 ## The problem
 
 LLM APIs bill by tokens, and the same paragraph is not the same number of tokens on every model. A prompt can also spend tokens on duplicated instructions, pasted-twice context, or a long chat history. Before you can reduce that spend, you need a count you can explain and a price you can trace back to a source.
@@ -91,7 +113,7 @@ python -m pip install -r requirements.txt
 
 `transformers` may install a large PyTorch wheel on a clean machine. You still do not need to download an 8B model. On a machine that already has PyTorch, creating the virtual environment with `python -m venv .venv --system-site-packages` reuses that install.
 
-Copy `.env.example` to `.env` only if a future feature needs keys. This version does not read API keys.
+Copy `.env.example` to `.env` only if you want the LLM rewrite or the dry run. Without a key, the app uses rules only.
 
 ## Run the app
 
@@ -117,7 +139,7 @@ Pages:
 
 ## Web page and VS Code extension
 
-A separate local web app serves a single page with the prompt editor, token count, cost estimate, findings, and enhancer. It also gives the JSON API for the VS Code extension.
+A separate local web app serves one page with three panels: Analysis, Optimization, and Testing. It also gives the JSON API for the VS Code extension.
 
 ```powershell
 .\.venv\Scripts\python.exe -m webapp.server
@@ -131,9 +153,14 @@ API endpoints:
 | --- | --- | --- |
 | GET | `/api/models` | Models, rates, and check dates from the pricing file |
 | GET | `/api/examples` | Synthetic sample prompts |
-| GET | `/api/health` | Server status and LLM availability |
-| POST | `/api/analyze` | Count tokens, estimate cost, list findings, build a report |
+| GET | `/api/health` | Server status, LLM availability, modes, and synthetic categories |
+| POST | `/api/count` | Local token count for the live counter |
+| POST | `/api/analyze` | Count tokens, estimate cost, list findings, build a report with `review` and `quality` |
 | POST | `/api/enhance` | Rewrite the prompt and recount both versions |
+| POST | `/api/optimize` | Mode-based optimization with before/after comparison |
+| POST | `/api/synthetic` | Labeled synthetic test inputs (12 categories) |
+| POST | `/api/dryrun` | Original vs optimized run with provider usage, latency, and checks |
+| GET | `/api/metrics` | Recent run metrics (no prompt text stored) |
 
 The VS Code extension lives in `vscode-extension/`. It adds **Token Analyzer: Enhance Selection** and **Token Analyzer: Analyze Selection** to the right-click menu. See `vscode-extension/README.md` for install steps. The extension needs the web app server running.
 
@@ -161,17 +188,6 @@ The page at `http://127.0.0.1:8000` has three panels:
 - **Analysis**: clarity checks, redundancy with original text and a suggested replacement, possible contradictions, vague phrases with measurable alternatives, context hints, structure labels, security/prompt-injection notes, and a rule-based quality score (0-100, weighted across eight dimensions).
 - **Optimization**: four modes (`light`, `balanced`, `aggressive`, `quality_first`), an optional LLM rewrite, a before/after comparison (tokens, reduction %, characters, redundant sentences removed, contradictions, ambiguities, quality before/after), copy and download.
 - **Testing**: synthetic test-input generation, a dry-run that runs the original and optimized prompt on the same input with the same model, temperature 0.0, wrapper, and output limit, rule-based response checks, and an in-memory performance/cost monitor (counts only, no prompt text).
-
-New API routes:
-
-| Method | Route | Purpose |
-| --- | --- | --- |
-| POST | `/api/analyze` | Token count, cost estimate, findings, full `review` and `quality` |
-| POST | `/api/optimize` | Mode-based optimization with before/after comparison |
-| POST | `/api/count` | Local token count for the live counter |
-| POST | `/api/synthetic` | Labeled synthetic test inputs (12 categories) |
-| POST | `/api/dryrun` | Original vs optimized run with provider usage, latency, checks |
-| GET | `/api/metrics` | Recent run metrics (no prompt text stored) |
 
 Synthetic dry-run inputs can also be written from the terminal:
 
