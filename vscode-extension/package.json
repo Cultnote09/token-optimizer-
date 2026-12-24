@@ -1,0 +1,65 @@
+{
+  "name": "token-analyzer-vscode",
+  "displayName": "Token Analyzer",
+  "description": "Enhance and analyze the selected prompt text with the local Token Analyzer server.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onCommand:tokenAnalyzer.enhanceSelection",
+    "onCommand:tokenAnalyzer.analyzeSelection"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "tokenAnalyzer.enhanceSelection",
+        "title": "Token Analyzer: Enhance Selection"
+      },
+      {
+        "command": "tokenAnalyzer.analyzeSelection",
+        "title": "Token Analyzer: Analyze Selection"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "tokenAnalyzer.enhanceSelection",
+          "when": "editorHasSelection",
+          "group": "1_modification"
+        },
+        {
+          "command": "tokenAnalyzer.analyzeSelection",
+          "when": "editorHasSelection",
+          "group": "1_modification"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Token Analyzer",
+      "properties": {
+        "tokenAnalyzer.serverUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:8000",
+          "description": "URL of the local Token Analyzer server (python -m webapp.server)."
+        },
+        "tokenAnalyzer.modelId": {
+          "type": "string",
+          "default": "gpt-4o-mini",
+          "description": "Model id used to count tokens. It must exist in configs/model_pricing.json."
+        },
+        "tokenAnalyzer.useLlm": {
+          "type": "boolean",
+          "default": true,
+          "description": "Use the LLM rewrite when the local server has an API key in .env. Turn off for rule-based only."
+        }
+      }
+    }
+  }
+}

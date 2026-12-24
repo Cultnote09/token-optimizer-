@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Token-Aware Prompt Enhancer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #4ade80;
+      --red: #f87171;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .container { max-width: 1100px; margin: 0 auto; }
+    h1 { margin: 0 0 16px; font-size: 1.5rem; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    textarea, input[type="number"] {
+      width: 100%;
+      background: #0b1220;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88rem;
+    }
+    textarea { min-height: 140px; resize: vertical; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin: 14px 0;
+    }
+    button {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      border-radius: 6px;
+      padding: 9px 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .metric {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .metric .val { font-size: 1.35rem; font-weight: 700; color: var(--green); }
+    .metric .lbl { font-size: 0.78rem; color: var(--muted); }
+    .diff-box {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      font-family: ui-monospace, monospace;
+      font-size: 0.85rem;
+      white-space: pre-wrap;
+      min-height: 160px;
+      max-height: 340px;
+      overflow-y: auto;
+    }
+    .removed { background: rgba(248, 113, 113, 0.2); color: var(--red); text-decoration: line-through; }
+    .kept { color: var(--text); }
+    .notes { font-size: 0.85rem; color: var(--muted); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Token-Aware Prompt &amp; Context Enhancer</h1>
+
+    <div class="card" style="margin-bottom: 16px;">
+      <div class="grid">
+        <div>
+          <label for="prompt">Prompt</label>
+          <textarea id="prompt" placeholder="Paste your prompt here..."></textarea>
+        </div>
+        <div>
+          <label for="chunks">RAG Chunks (separate with --- on its own line)</label>
+          <textarea id="chunks" placeholder="Chunk 1&#10;---&#10;Chunk 2"></textarea>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div style="width: 120px;">
+          <label for="topk">Top-K Chunks</label>
+          <input id="topk" type="number" value="8" min="1" max="50" />
+        </div>
+        <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
+          <input id="useLlm" type="checkbox" />
+          LLM Enhance (optional)
+        </label>
+        <button id="runBtn">Compress</button>
+        <button id="fallbackBtn" class="secondary">Use Original</button>
+      </div>
+    </div>
+
+    <div class="metrics">
+      <div class="metric"><div class="lbl">Tokens Before</div><div class="val" id="tBefore">-</div></div>
+      <div class="metric"><div class="lbl">Tokens After</div><div class="val" id="tAfter">-</div></div>
+      <div class="metric"><div class="lbl">Net Savings</div><div class="val" id="tSavings">-</div></div>
+      <div class="metric"><div class="lbl">Net Token Delta</div><div class="val" id="tDelta">-</div></div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <label>Side-by-Side Diff (Removed Highlighted)</label>
+        <div id="diffView" class="diff-box"></div>
+      </div>
+      <div class="card">
+        <label>Active Output</label>
+        <textarea id="outputBox" readonly style="min-height: 160px;"></textarea>
+        <div id="notesBox" class="notes"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let lastOriginal = "";
+    let lastCompressed = "";
+
+    function renderLineDiff(orig, comp) {
+      const origLines = orig.split("\n");
+      const compSet = new Set(comp.split("\n").map(l => l.trim()));
+      const container = document.getElementById("diffView");
+      container.innerHTML = "";
+      for (const line of origLines) {
+        const div = document.createElement("div");
+        if (line.trim() && !compSet.has(line.trim())) {
+          div.className = "removed";
+        } else {
+          div.className = "kept";
+        }
+        div.textContent = line || " ";
+        container.appendChild(div);
+      }
+    }
+
+    document.getElementById("runBtn").addEventListener("click", async () => {
+      const prompt = document.getElementById("prompt").value;
+      const rawChunks = document.getElementById("chunks").value.trim();
+      const rag_chunks = rawChunks ? rawChunks.split(/\r?\n---\r?\n/) : [];
+      const top_k_chunks = parseInt(document.getElementById("topk").value || "8", 10);
+      const use_llm_enhance = document.getElementById("useLlm").checked;
+
+      if (!prompt.trim() && rag_chunks.length === 0) {
+        document.getElementById("notesBox").textContent = "Enter a prompt first.";
+        return;
+      }
+
+      let res;
+      let data;
+      try {
+        res = await fetch("/api/compress", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt, rag_chunks, top_k_chunks, use_llm_enhance })
+        });
+        data = await res.json();
+      } catch (err) {
+        document.getElementById("notesBox").textContent = "Request failed: " + err;
+        return;
+      }
+      if (!res.ok || data.detail) {
+        document.getElementById("notesBox").textContent =
+          "Request failed: " + JSON.stringify(data.detail || data);
+        return;
+      }
+
+      lastOriginal = data.original_prompt;
+      lastCompressed = data.compressed_prompt;
+
+      document.getElementById("tBefore").textContent = data.tokens_before;
+      document.getElementById("tAfter").textContent = data.tokens_after;
+      document.getElementById("tSavings").textContent = data.savings_pct + "%";
+      document.getElementById("tDelta").textContent = data.net_token_delta;
+      document.getElementById("outputBox").value = data.compressed_prompt;
+      document.getElementById("notesBox").textContent = data.notes.join(" | ");
+      renderLineDiff(data.original_prompt, data.compressed_prompt);
+    });
+
+    document.getElementById("fallbackBtn").addEventListener("click", () => {
+      if (!lastOriginal) return;
+      document.getElementById("outputBox").value = lastOriginal;
+      document.getElementById("notesBox").textContent = "Reverted to original prompt (one-click fallback).";
+    });
+  </script>
+</body>
+</html>

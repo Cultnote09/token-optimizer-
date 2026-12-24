@@ -1,0 +1,29 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.env
+.streamlit/secrets.toml
+
+# Generated analysis outputs and synthetic corpora are reproducible from code.
+# Do not commit them by habit: they can get large, and a later upload flow
+# could mix in real prompts.
+data/synthetic/*
+!data/synthetic/.gitkeep
+data/results/*
+!data/results/.gitkeep
+artifacts/figures/*
+!artifacts/figures/.gitkeep
+
+# Tokenizer caches and model files do not belong in git.
+.cache/
+huggingface/
+*.bin
+*.safetensors
+*.msgpack
+
+# Local chat attachments and tool state
+.cloud-attachments/
+.freebuff/

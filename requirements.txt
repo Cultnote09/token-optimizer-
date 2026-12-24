@@ -1,0 +1,16 @@
+# Install into a virtual environment. These are the libraries the app imports.
+# Tokenizer downloads are separate: tiktoken and Hugging Face download small
+# tokenizer files on first use. This file does not install model weights.
+streamlit>=1.40.0
+tiktoken>=0.7.0
+transformers>=4.44.0
+pytest>=8.0.0
+pandas>=2.2.0
+numpy>=1.26.0
+plotly>=5.22.0
+pydantic>=2.7.0
+PyYAML>=6.0.0
+python-dotenv>=1.0.0
+# Web app and VS Code extension server
+fastapi>=0.110.0
+uvicorn>=0.29.0

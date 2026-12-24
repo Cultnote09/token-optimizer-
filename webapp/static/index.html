@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prompt Analyzer &amp; Token Optimizer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Instrument+Serif:ital@0;1&display=swap" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l7 4v10l-7 4-7-4V7l7-4z"/>
+            <path d="M12 12l7-4M12 12v9M12 12L5 8"/>
+          </svg>
+        </span>
+        <div>
+          <h1>Prompt Analyzer <span class="amp">&amp;</span> <em class="accent">Token Optimizer</em></h1>
+          <p class="tagline">Review, score, shorten, and test prompts with measured checks</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="editor-card card">
+      <div class="card-head">
+        <div class="card-title">
+          <h2>Prompt</h2>
+          <span class="hint">Paste a prompt to review, optimize, and test.</span>
+        </div>
+        <div class="head-actions">
+          <select id="exampleSelect" class="select select-sm" aria-label="Load an example">
+            <option value="">Load an example…</option>
+          </select>
+          <button id="pasteBtn" class="btn btn-ghost" type="button">Paste</button>
+          <button id="clearBtn" class="btn btn-ghost" type="button">Clear</button>
+        </div>
+      </div>
+      <textarea id="prompt" class="prompt-input" spellcheck="false"
+        placeholder="Paste a prompt here. For example: Could you please review this function and in order to fix it…"></textarea>
+      <div class="editor-foot">
+        <span class="counters">
+          <span id="counters">0 characters · 0 words · 0 lines</span>
+          <span class="counter-sep">·</span>
+          <span id="tokenCounter">0 tokens</span>
+        </span>
+        <span class="hint">Code blocks, inline code, SQL, and JSON are kept unchanged.</span>
+      </div>
+
+      <div class="controls">
+        <div class="field field-model">
+          <label for="modelSelect">Model (tokenizer and price)</label>
+          <select id="modelSelect" class="select"></select>
+        </div>
+        <div class="field field-small">
+          <label for="modeSelect">Optimization mode</label>
+          <select id="modeSelect" class="select"></select>
+        </div>
+        <div class="field field-actions">
+          <label>&nbsp;</label>
+          <div class="button-row">
+            <button id="analyzeBtn" class="btn btn-secondary" type="button">
+              <span class="btn-label">Analyze</span>
+            </button>
+            <button id="optimizeBtn" class="btn btn-primary" type="button">
+              <span class="btn-icon" aria-hidden="true">✦</span>
+              <span class="btn-label">Optimize prompt</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <label class="check llm-check" id="llmOption" hidden>
+        <input id="useLlm" type="checkbox" checked />
+        <span id="llmLabel">Also use an LLM rewrite (sends the prompt to your API provider)</span>
+      </label>
+
+      <details class="advanced">
+        <summary>Advanced cost options</summary>
+        <div class="advanced-grid">
+          <div class="field">
+            <label for="cachedTokens">Cached input tokens</label>
+            <input id="cachedTokens" class="input" type="number" min="0" step="1" value="0" />
+          </div>
+          <div class="field">
+            <label for="cacheWriteTokens">Cache-write tokens</label>
+            <input id="cacheWriteTokens" class="input" type="number" min="0" step="1" value="0" />
+          </div>
+          <div class="field">
+            <label for="requestsPerDay">Requests per day (optional)</label>
+            <input id="requestsPerDay" class="input" type="number" min="0" step="1" placeholder="e.g. 500" />
+          </div>
+          <label class="check">
+            <input id="useFraming" type="checkbox" />
+            <span>Also estimate OpenAI chat framing for one user message</span>
+          </label>
+        </div>
+      </details>
+    </section>
+
+    <div id="errorBanner" class="banner banner-error" hidden></div>
+
+    <nav class="tabs" role="tablist" aria-label="Panels">
+      <button class="tab-btn active" id="tabBtnAnalysis" data-tab="analysis" role="tab" aria-selected="true" aria-controls="tab-analysis" type="button">Analysis</button>
+      <button class="tab-btn" id="tabBtnOptimization" data-tab="optimization" role="tab" aria-selected="false" aria-controls="tab-optimization" type="button">Optimization</button>
+      <button class="tab-btn" id="tabBtnTesting" data-tab="testing" role="tab" aria-selected="false" aria-controls="tab-testing" type="button">Testing</button>
+    </nav>
+
+    <section id="tab-analysis" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnAnalysis">
+      <div id="analysisEmpty" class="card empty-state">Click <strong>Analyze</strong> to review clarity, redundancy, contradictions, ambiguity, context, structure, security, and the quality score.</div>
+      <div id="analysisContent" hidden>
+        <div class="metric-grid metric-grid-5">
+          <div class="metric card">
+            <span class="metric-label">Input tokens</span>
+            <span id="mInputTokens" class="metric-value">—</span>
+            <span id="mInputTokensSub" class="metric-sub"></span>
+          </div>
+          <div class="metric card">
+            <span class="metric-label">Characters</span>
+            <span id="mChars" class="metric-value">—</span>
+            <span class="metric-sub">original prompt</span>
+          </div>
+          <div class="metric card">
+            <span class="metric-label">Estimated input cost</span>
+            <span id="mInputCost" class="metric-value">—</span>
+            <span id="mInputCostSub" class="metric-sub"></span>
+          </div>
+          <div class="metric card">
+            <span class="metric-label">Estimated request cost</span>
+            <span id="mRequestCost" class="metric-value">—</span>
+            <span id="mRequestCostSub" class="metric-sub"></span>
+          </div>
+          <div class="metric card">
+            <span class="metric-label">Tokenizer</span>
+            <span id="mTokenizerMethod" class="metric-value metric-value-sm">—</span>
+            <span id="mTokenizerNote" class="metric-sub"></span>
+          </div>
+        </div>
+
+        <details id="costDetailsWrap" class="card details-card" hidden>
+          <summary>How this cost was calculated</summary>
+          <pre id="costExplanation" class="code-block"></pre>
+        </details>
+
+        <div class="panel-grid">
+          <div class="card score-card">
+            <div class="card-head">
+              <h3>Prompt quality score</h3>
+              <span class="hint">Rule-based rubric, 0–100</span>
+            </div>
+            <div class="score-head">
+              <span id="scoreOverall" class="score-big">—</span>
+              <span class="score-max">/ 100</span>
+              <span id="scoreBand" class="badge badge-info">—</span>
+            </div>
+            <div id="scoreDims" class="dims"></div>
+          </div>
+          <div class="card">
+            <h3>Weaknesses &amp; recommendations</h3>
+            <div class="subhead">Identified weaknesses</div>
+            <ul id="weaknesses" class="list"></ul>
+            <div class="subhead">Improvement recommendations</div>
+            <ul id="recommendations" class="list"></ul>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>Clarity</h3><span id="claritySummary" class="hint"></span></div>
+          <div id="clarityChecks" class="checks"></div>
+          <div id="clarityIssues" class="notes"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>Redundancy</h3><span id="redundancyCount" class="hint"></span></div>
+          <div id="redundancyList" class="items"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>Contradictions</h3><span id="contradictionCount" class="hint"></span></div>
+          <div id="contradictionList" class="items"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>Ambiguity</h3><span id="ambiguityCount" class="hint"></span></div>
+          <div id="ambiguityList" class="items"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>Context efficiency</h3><span id="contextCount" class="hint"></span></div>
+          <div id="contextList" class="items"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>Instruction structure</h3><span class="hint">ROLE, TASK, CONTEXT, INPUT DATA, CONSTRAINTS, OUTPUT FORMAT, EXPECTED RESULT</span></div>
+          <div id="structureBox"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>Security &amp; prompt injection</h3><span id="securityCount" class="hint"></span></div>
+          <div id="securityList" class="items"></div>
+        </div>
+
+        <details class="card">
+          <summary>Measured findings (existing analyzer)</summary>
+          <div id="findingsSummary" class="hint"></div>
+          <div id="findingsList" class="findings"></div>
+        </details>
+      </div>
+    </section>
+
+    <section id="tab-optimization" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnOptimization" hidden>
+      <div id="optimizationEmpty" class="card empty-state">Choose an optimization mode and click <strong>Optimize prompt</strong> to compare the original and optimized versions.</div>
+      <div id="optimizationContent" hidden>
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">
+              <h2 id="optimizeTitle">Before and after</h2>
+              <span id="optimizeStatus" class="hint"></span>
+            </div>
+            <div class="head-actions">
+              <button id="copyOptimizedBtn" class="btn btn-ghost" type="button">Copy optimized</button>
+              <button id="downloadOptimizedBtn" class="btn btn-ghost" type="button">Download</button>
+              <button id="useOptimizedBtn" class="btn btn-secondary" type="button">Use optimized as prompt</button>
+            </div>
+          </div>
+          <div id="optimizeMessage" class="banner banner-info"></div>
+          <div id="optimizeWarn" class="banner banner-warn" hidden></div>
+
+          <div class="metric-grid metric-grid-4">
+            <div class="metric metric-inline">
+              <span class="metric-label">Original tokens</span>
+              <span id="oBefore" class="metric-value">—</span>
+            </div>
+            <div class="metric metric-inline">
+              <span class="metric-label">Optimized tokens</span>
+              <span id="oAfter" class="metric-value">—</span>
+            </div>
+            <div class="metric metric-inline metric-good">
+              <span class="metric-label">Tokens saved (estimate)</span>
+              <span id="oSaved" class="metric-value">—</span>
+            </div>
+            <div class="metric metric-inline metric-good">
+              <span class="metric-label">Token reduction</span>
+              <span id="oReduction" class="metric-value">—</span>
+            </div>
+            <div class="metric metric-inline">
+              <span class="metric-label">Original characters</span>
+              <span id="oCharsBefore" class="metric-value">—</span>
+            </div>
+            <div class="metric metric-inline">
+              <span class="metric-label">Optimized characters</span>
+              <span id="oCharsAfter" class="metric-value">—</span>
+            </div>
+            <div class="metric metric-inline">
+              <span class="metric-label">Redundant sentences removed</span>
+              <span id="oRedundant" class="metric-value">—</span>
+            </div>
+            <div class="metric metric-inline">
+              <span class="metric-label">Contradictions / ambiguity found</span>
+              <span id="oIssues" class="metric-value">—</span>
+            </div>
+            <div class="metric metric-inline">
+              <span class="metric-label">Quality score before</span>
+              <span id="oQualityBefore" class="metric-value">—</span>
+            </div>
+            <div class="metric metric-inline">
+              <span class="metric-label">Quality score after</span>
+              <span id="oQualityAfter" class="metric-value">—</span>
+            </div>
+            <div class="metric metric-inline">
+              <span class="metric-label">Quality change</span>
+              <span id="oQualityDelta" class="metric-value metric-value-sm">—</span>
+            </div>
+          </div>
+
+          <div class="compare-grid">
+            <div class="compare-box">
+              <label for="originalText">Original prompt</label>
+              <textarea id="originalText" class="prompt-input prompt-output" readonly spellcheck="false"></textarea>
+            </div>
+            <div class="compare-box">
+              <label for="optimizedText">Optimized prompt</label>
+              <textarea id="optimizedText" class="prompt-input prompt-output" readonly spellcheck="false"></textarea>
+            </div>
+          </div>
+
+          <div class="subhead">Notes</div>
+          <div id="optimizeNotes" class="notes"></div>
+          <p id="optimizeFootnote" class="footnote"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-testing" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnTesting" hidden>
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">
+            <h2>Synthetic test inputs</h2>
+            <span class="hint">Every generated record is labeled synthetic.</span>
+          </div>
+          <div class="head-actions controls-inline">
+            <label class="inline-label" for="syntheticCount">Count</label>
+            <input id="syntheticCount" class="input input-sm" type="number" min="1" max="60" step="1" value="12" />
+            <label class="inline-label" for="syntheticSeed">Seed</label>
+            <input id="syntheticSeed" class="input input-sm" type="number" value="42" />
+            <button id="generateSyntheticBtn" class="btn btn-secondary" type="button">Generate</button>
+          </div>
+        </div>
+        <div id="syntheticMeta" class="hint"></div>
+        <div class="field">
+          <label for="caseSelect">Test case</label>
+          <select id="caseSelect" class="select"></select>
+        </div>
+        <div id="caseDetails" class="case-details" hidden>
+          <div><span id="caseCategory" class="badge badge-info"></span> <span id="caseId" class="hint"></span></div>
+          <div class="case-row"><strong>Expected behavior:</strong> <span id="caseBehavior"></span></div>
+          <div class="case-row"><strong>Evaluation criteria:</strong> <span id="caseCriteria"></span></div>
+          <div class="case-row"><strong>Expected output:</strong> <span id="caseExpected"></span></div>
+        </div>
+        <div class="field">
+          <label for="testInput">Test input (editable)</label>
+          <textarea id="testInput" class="prompt-input prompt-output" spellcheck="false" placeholder="Generate a synthetic case above, or type your own test input."></textarea>
+        </div>
+        <div class="controls">
+          <div class="field field-small">
+            <label for="runsSelect">Runs per prompt</label>
+            <select id="runsSelect" class="select">
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+            </select>
+          </div>
+          <div class="field field-actions">
+            <label>&nbsp;</label>
+            <div class="button-row">
+              <button id="dryRunBtn" class="btn btn-primary" type="button">
+                <span class="btn-label">Run original vs optimized</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div id="dryRunHint" class="hint"></div>
+      </div>
+
+      <div id="dryRunResults" hidden>
+        <div class="card">
+          <div class="card-head"><h2>Dry-run comparison</h2><span id="dryRunMeta" class="hint"></span></div>
+          <div id="dryRunRecommendation" class="banner banner-info"></div>
+          <div class="metric-grid metric-grid-3">
+            <div class="metric metric-inline">
+              <span class="metric-label">Provider input tokens · original</span>
+              <span id="dOrigIn" class="metric-value">—</span>
+            </div>
+            <div class="metric metric-inline">
+              <span class="metric-label">Provider input tokens · optimized</span>
+              <span id="dOptIn" class="metric-value">—</span>
+            </div>
+            <div class="metric metric-inline">
+              <span class="metric-label">Response word overlap</span>
+              <span id="dSemantic" class="metric-value">—</span>
+            </div>
+          </div>
+          <div class="compare-grid">
+            <div class="compare-box">
+              <label>Original response</label>
+              <pre id="respOriginal" class="code-block"></pre>
+              <div id="respOriginalMeta" class="hint"></div>
+            </div>
+            <div class="compare-box">
+              <label>Optimized response</label>
+              <pre id="respOptimized" class="code-block"></pre>
+              <div id="respOptimizedMeta" class="hint"></div>
+            </div>
+          </div>
+          <div class="subhead">Check results (rule-based heuristics, 0–100)</div>
+          <div id="checkTable"></div>
+          <div class="subhead">Check notes</div>
+          <div id="checkNotes" class="notes"></div>
+          <div class="subhead">Caveats</div>
+          <div id="dryRunCaveats" class="notes"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">
+            <h2>Performance and cost monitor</h2>
+            <span class="hint">Counts only. No prompt text is stored.</span>
+          </div>
+          <button id="refreshMetricsBtn" class="btn btn-ghost" type="button">Refresh</button>
+        </div>
+        <div id="metricsSummary" class="metric-grid metric-grid-4"></div>
+        <div id="metricsNote" class="hint"></div>
+        <div id="metricsTable" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <p class="page-foot">
+      Costs and token savings are estimates, not invoices or measured savings.
+      Local token counts are not the usage field on a provider bill.
+      Rates come from <code>configs/model_pricing.json</code>.
+    </p>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
