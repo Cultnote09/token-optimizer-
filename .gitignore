@@ -27,3 +27,5 @@ huggingface/
 # Local chat attachments and tool state
 .cloud-attachments/
 .freebuff/
+
+/netlify/python-runtime.tar.gz
